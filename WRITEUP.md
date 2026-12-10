@@ -36,7 +36,7 @@ The system operates across five vertically decoupled layers:
 | **Citation Verification** | **Pure Code** (Substring matching) | LLM Self-Evaluation / LLM Judge | LLM judges are prone to self-confirmation bias and stochastic scoring drift. Pure Python string matching guarantees with mathematical certainty that no quotation is invented. |
 | **Vector Isolation** | **Pure Code** (35 FAISS Files) | Single Index with Metadata Filter | Single shared vector indexes risk leaking confidential cross-team data under vector approximate nearest-neighbor search. 35 isolated indexes enforce hard privacy barriers at zero overhead. |
 | **Agent Control Flow** | **Pure Code** (Finite State Machine) | LangChain / AutoGen Frameworks | Commercial frameworks introduce nondeterministic recursion, excessive tool abstractions, and context bloat. A bounded FSM guarantees execution halts within 4 iterations and 30 seconds. |
-| **Evidence Synthesis** | **Dual Engine** (Deterministic Synthesis + Claude Haiku 4.5) | Pure Template Generation / Unanchored LLM | Dual-engine architecture: A local deterministic synthesizer provides instantaneous, 100% reproducible execution at \$0 API cost; optional Claude Haiku 4.5 integration (`claude_client.py`) provides natural language synthesis and pronoun resolution over retrieved turns (\$0.25/\$1.25 per 1M tokens). When enabled, token usage, latency, and model responses are logged to `agent_runs`. |
+| **Evidence Synthesis** | **Dual Engine** (Deterministic Synthesis + Free Open-Weight OpenAI-Compatible API) | Pure Template Generation / Proprietary Paid APIs | Dual-engine architecture: A local deterministic synthesizer provides instantaneous, 100% reproducible execution at \$0 API cost; optional OpenAI-compatible LLM integration (`llm_client.py`, default NVIDIA NIM `nvidia/nemotron-3.5-lightning-30b-a3b` & `mistralai/mistral-large-4-1t-a52b`) provides natural language synthesis over retrieved turns at \$0 cost on free open-weight tiers, with full token and latency telemetry. |
 
 ---
 
@@ -71,8 +71,8 @@ Scaling MeetingOS from 138 meetings to 10,000–100,000 enterprise meetings requ
    - *Current:* Text transcripts with turn start/end timestamps.
    - *Production:* Align transcript turns directly with source audio waveforms (`.wav` / Opus) via forced aligners (WhisperX / CTC alignment). This allows citations to hyperlink directly to playable 10-second audio clips with pitch/prosody cues for dispute resolution.
 4. **Active Confidence Calibration & Dynamic Tiering:**
-   - *Current:* Deterministic verification gate with optional Claude Haiku 4.5 synthesis.
-   - *Production:* Multi-tiered router that dynamically routes low-ambiguity queries to fast deterministic lookups (\$0 cost), standard queries to Claude Haiku 4.5, and contentious cross-meeting disputes or executive briefs to Claude Sonnet 4.6 with human-in-the-loop review. Execution telemetry (model ID, prompt tokens, completion tokens, latency, cost) logged per query.
+   - *Current:* Deterministic verification gate with optional OpenAI-compatible free open-weight synthesis (`nvidia/nemotron-3.5-lightning-30b-a3b` via NVIDIA NIM).
+   - *Production:* Multi-tiered router that dynamically routes low-ambiguity queries to fast deterministic lookups (\$0 cost), standard queries to `nvidia/nemotron-3.5-lightning-30b-a3b`, and contentious cross-meeting disputes or executive briefs to `mistralai/mistral-large-4-1t-a52b` with human-in-the-loop review. Execution telemetry (model ID, prompt tokens, completion tokens, latency, cost) logged per query.
 
 ---
 

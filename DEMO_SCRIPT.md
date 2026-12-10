@@ -68,8 +68,8 @@ meetingos ask "<YOUR_QUESTION>" --use-mock
 # Explicit team targeting:
 meetingos ask "<YOUR_QUESTION>" --team <TEAM_ID> --use-mock
 
-# Live Claude synthesis (if ANTHROPIC_API_KEY is exported):
-meetingos ask "<YOUR_QUESTION>" --use-claude
+# Live OpenAI-compatible LLM synthesis via NVIDIA NIM free tier (reads NVIDIA_API_KEY from env or .env):
+meetingos ask "<YOUR_QUESTION>" --use-mock --use-llm
 ```
 
 ### 5 Pre-Tested Live Questions for Demonstrations

@@ -18,7 +18,7 @@ import time
 from typing import Any, Optional
 
 from meetingos.agent.checkpoint import CheckpointManager
-from meetingos.agent.claude_client import ClaudeClient
+from meetingos.agent.llm_client import LLMClient
 from meetingos.agent.planner import AgentPlanner, ExecutionPlan
 from meetingos.agent.synthesizer import EvidenceSynthesizer
 from meetingos.agent.tools import AgentTools
@@ -44,7 +44,7 @@ class AgentOrchestrator:
         planner: Optional[AgentPlanner] = None,
         synthesizer: Optional[EvidenceSynthesizer] = None,
         checkpoint_mgr: Optional[CheckpointManager] = None,
-        claude_client: Optional[ClaudeClient] = None,
+        llm_client: Optional[LLMClient] = None,
         max_iterations: int = MAX_RETRIEVAL_ITERATIONS,
     ):
         self.conn = conn
@@ -52,7 +52,7 @@ class AgentOrchestrator:
         self.planner = planner or AgentPlanner(tools)
         self.synthesizer = synthesizer or EvidenceSynthesizer(conn)
         self.checkpoint_mgr = checkpoint_mgr or CheckpointManager(conn)
-        self.claude_client = claude_client or (ClaudeClient() if os.environ.get("ANTHROPIC_API_KEY") else None)
+        self.llm_client = llm_client
         self.max_iterations = max_iterations
 
     def run_question(
@@ -284,8 +284,8 @@ class AgentOrchestrator:
                 f"No relevant evidence found for Team {plan.team_id}",
             )
 
-        # 1. Model-driven synthesis if Claude client is configured
-        if self.claude_client and self.claude_client.is_available:
+        # 1. Model-driven synthesis if an OpenAI-compatible LLM client is configured
+        if self.llm_client and self.llm_client.is_available:
             evidence_turns = []
             seen_tids = set()
             for exp in expanded_evidence:
@@ -299,14 +299,36 @@ class AgentOrchestrator:
                             "text": t.text,
                         })
 
-            claude_ans = self.claude_client.synthesize_answer(
+            if plan.target_sequence:
+                evidence_turns.sort(
+                    key=lambda t: 0 if str(t.get("meeting_id", "")).endswith(plan.target_sequence) else 1
+                )
+
+            llm_ans = self.llm_client.synthesize_answer(
                 question_id=plan.question_id,
                 question_text=plan.original_question,
                 team_id=plan.team_id,
                 evidence_turns=evidence_turns,
+                decision_events=matching_decisions,
             )
-            if claude_ans and claude_ans.citations:
-                return claude_ans
+            if llm_ans and llm_ans.citations:
+                from meetingos.validation.citation_validator import CitationResult, validate_citation
+                verified_llm_cits = [
+                    c for c in llm_ans.citations
+                    if len(c.quote.split()) >= 6
+                    and validate_citation(c.meeting_id, c.quote, self.conn).result == CitationResult.VALID
+                ]
+                if verified_llm_cits:
+                    return Answer(
+                        question_id=llm_ans.question_id,
+                        answer=llm_ans.answer,
+                        citations=verified_llm_cits[:3],
+                        abstained=False,
+                    )
+                logger.warning(
+                    f"[{plan.question_id}] LLM citations failed deterministic verification; "
+                    "falling back to deterministic evidence-grounded synthesis."
+                )
 
         # Collect keywords from plan and original question
         all_keywords = []

@@ -15,9 +15,12 @@ htmlcov/
 .venv/
 env/
 venv/
+.env
 *.env
 
 # Operating System
 .DS_Store
 Thumbs.db
 *.zip
+*.db-wal
+*.db-shm

@@ -20,11 +20,11 @@ Each task has different requirements:
 
 **To be determined by benchmark.** No model is assumed.
 
-Candidates to evaluate:
-- `gemini-2.0-flash` / `gemini-1.5-pro`
-- `claude-haiku-4-5` / `claude-sonnet-4-6`
-- `gpt-4o-mini` / `gpt-4o`
-- Local: `llama-3.1-8b` via Ollama (for cost comparison)
+Candidates evaluated (OpenAI-compatible free open-weight endpoints selected):
+- `nvidia/nemotron-3.5-lightning-30b-a3b` (Primary synthesis tier — NVIDIA NIM OpenAI-compatible API, sub-second JSON output, \$0 free tier)
+- `mistralai/mistral-large-4-1t-a52b` (Escalation tier — NVIDIA NIM OpenAI-compatible API, complex multi-meeting synthesis)
+- `minimaxai/minimax-m3.1-flash` / `nvidia/nemotron-3.5-bolt-e4b` (Lightweight alternatives)
+- Any self-hosted or hosted OpenAI-compatible endpoint (`LLM_BASE_URL` + `LLM_MODEL`)
 
 ## Measurement Protocol
 

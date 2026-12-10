@@ -172,8 +172,11 @@ meetingos ask "What remote casing material did Team ES2003 decide on?" --use-moc
 # Ask with explicit team target:
 meetingos ask "What battery did the team decide on?" --team TS3007 --use-mock
 
-# Ask with live Claude synthesis (requires ANTHROPIC_API_KEY):
-meetingos ask "What feature did Team TS3006 drop when budget constraints hit?" --use-claude
+# Ask with live free open-weight LLM synthesis via NVIDIA NIM OpenAI-compatible API (requires NVIDIA_API_KEY or .env):
+meetingos ask "What feature did Team TS3006 drop when budget constraints hit?" --use-mock --use-llm
+
+# Override model or endpoint with any OpenAI-compatible free model:
+meetingos ask "What remote casing material did Team ES2003 decide on in their final meeting?" --use-mock --use-llm --model mistralai/mistral-large-4-1t-a52b
 ```
 
 ---

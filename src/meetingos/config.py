@@ -139,13 +139,36 @@ MAX_CITATIONS        = 3
 MIN_QUOTE_WORDS      = 6  # "at least six words" per questions.json instructions
 
 # ---------------------------------------------------------------------------
-# Model Synthesis & Routing (Anthropic Claude Active Models)
+# Model Synthesis & Routing (OpenAI-Compatible Free Open-Weight Models via NVIDIA NIM)
 # ---------------------------------------------------------------------------
-# Claude Haiku 4.5 is the active cost-efficient synthesis tier ($0.25 / $1.25 per 1M)
-DEFAULT_CLAUDE_SYNTHESIS_MODEL = "claude-haiku-4-5"
+# OpenAI-compatible Chat Completions endpoint (works with NVIDIA NIM, OpenRouter, Groq, Ollama, OpenAI)
+DEFAULT_LLM_BASE_URL = os.environ.get("LLM_BASE_URL", "https://integrate.api.nvidia.com/v1")
 
-# Claude Sonnet 4.6 is the active escalation tier for complex multi-meeting arbitration
-DEFAULT_CLAUDE_ESCALATION_MODEL = "claude-sonnet-4-6"
+# Fast, free open-weight MoE synthesis tier (~0.6s latency via NVIDIA NIM)
+DEFAULT_LLM_SYNTHESIS_MODEL = os.environ.get("LLM_MODEL", "nvidia/nemotron-3.5-lightning-30b-a3b")
+
+# High-capability free open-weight escalation tier for complex multi-meeting arbitration
+DEFAULT_LLM_ESCALATION_MODEL = os.environ.get("LLM_ESCALATION_MODEL", "mistralai/mistral-large-4-1t-a52b")
+
+
+def get_env_or_dotenv(key: str, default: str = "") -> str:
+    """Resolve a setting from os.environ first, falling back to local .env if present."""
+    val = os.environ.get(key)
+    if val:
+        return val
+    env_path = PROJECT_ROOT / ".env"
+    if env_path.exists():
+        try:
+            for line in env_path.read_text(encoding="utf-8").splitlines():
+                line = line.strip()
+                if not line or line.startswith("#") or "=" not in line:
+                    continue
+                k, v = line.split("=", 1)
+                if k.strip() == key:
+                    return v.strip().strip('"').strip("'")
+        except OSError:
+            pass
+    return default
 
 # ---------------------------------------------------------------------------
 # Evaluation

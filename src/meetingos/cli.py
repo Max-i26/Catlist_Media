@@ -253,30 +253,44 @@ def info_cmd(db_path: Path) -> None:
     help="Use mock embedder for rapid testing.",
 )
 @click.option(
-    "--use-claude",
+    "--use-llm",
     is_flag=True,
     default=False,
-    help="Use Claude API for evidence synthesis.",
+    help="Use OpenAI-compatible LLM API (NVIDIA NIM free open-weight models by default) for synthesis.",
 )
 @click.option(
     "--api-key",
     type=str,
     default=None,
-    help="Anthropic API key for Claude.",
+    help="API key for OpenAI-compatible provider (defaults to NVIDIA_API_KEY / OPENAI_API_KEY or .env).",
+)
+@click.option(
+    "--model",
+    type=str,
+    default=None,
+    help="Model ID override (default: nvidia/nemotron-3.5-lightning-30b-a3b).",
+)
+@click.option(
+    "--base-url",
+    type=str,
+    default=None,
+    help="OpenAI-compatible API base URL override (default: https://integrate.api.nvidia.com/v1).",
 )
 def generate_answers_cmd(
     questions_file: Path,
     output_path: Path,
     use_mock: bool,
-    use_claude: bool,
+    use_llm: bool,
     api_key: Optional[str],
+    model: Optional[str],
+    base_url: Optional[str],
 ) -> None:
     """Run agent orchestrator to solve 25 questions and generate brief."""
     from meetingos.runner import generate_answers_and_brief
     click.echo(f"Solving questions from: {questions_file}")
     click.echo(f"Writing answers to:     {output_path}")
-    if use_claude or api_key:
-        click.echo("Mode: Model-driven synthesis via Anthropic Claude")
+    if use_llm or api_key:
+        click.echo("Mode: Model-driven synthesis via OpenAI-compatible LLM API")
     else:
         click.echo("Mode: Deterministic evidence-grounded synthesis")
     try:
@@ -284,8 +298,10 @@ def generate_answers_cmd(
             questions_file=questions_file,
             output_path=output_path,
             use_mock_embedder=use_mock,
-            use_claude=use_claude,
+            use_llm=use_llm,
             api_key=api_key,
+            model=model,
+            base_url=base_url,
         )
         click.echo(f"Generated answers for {len(answers_file.answers)} questions.")
         click.echo("Pre-meeting brief generated successfully.")
@@ -356,16 +372,28 @@ def extract_cmd(db_path: Path) -> None:
     help="Target team ID (e.g. TS3006, ES2003). Auto-detected if omitted.",
 )
 @click.option(
-    "--use-claude",
+    "--use-llm",
     is_flag=True,
     default=False,
-    help="Use Claude API for evidence synthesis.",
+    help="Use OpenAI-compatible LLM API (NVIDIA NIM free open-weight models by default) for synthesis.",
 )
 @click.option(
     "--api-key",
     type=str,
     default=None,
-    help="Anthropic API key for Claude.",
+    help="API key for OpenAI-compatible provider (defaults to NVIDIA_API_KEY / OPENAI_API_KEY or .env).",
+)
+@click.option(
+    "--model",
+    type=str,
+    default=None,
+    help="Model ID override (default: nvidia/nemotron-3.5-lightning-30b-a3b).",
+)
+@click.option(
+    "--base-url",
+    type=str,
+    default=None,
+    help="OpenAI-compatible API base URL override (default: https://integrate.api.nvidia.com/v1).",
 )
 @click.option(
     "--use-mock",
@@ -382,13 +410,14 @@ def extract_cmd(db_path: Path) -> None:
 def ask_cmd(
     query: str,
     team: Optional[str],
-    use_claude: bool,
+    use_llm: bool,
     api_key: Optional[str],
+    model: Optional[str],
+    base_url: Optional[str],
     use_mock: bool,
     db_path: Optional[Path],
 ) -> None:
     """Ask a question live against MeetingOS organizational memory."""
-    import os
     from meetingos.memory.schema import get_connection
     from meetingos.memory.source import SourceMemory
     from meetingos.processing.indexer import LexicalIndexer, TeamVectorIndexer
@@ -398,7 +427,7 @@ def ask_cmd(
     from meetingos.agent.planner import AgentPlanner
     from meetingos.agent.synthesizer import EvidenceSynthesizer
     from meetingos.agent.checkpoint import CheckpointManager
-    from meetingos.agent.claude_client import ClaudeClient
+    from meetingos.agent.llm_client import LLMClient
     from meetingos.agent.orchestrator import AgentOrchestrator
 
     target_db = Path(db_path).resolve() if db_path else Path(DB_PATH).resolve()
@@ -424,11 +453,18 @@ def ask_cmd(
         synthesizer = EvidenceSynthesizer(conn)
         checkpoint_mgr = CheckpointManager(conn)
 
-        claude_client = None
-        if use_claude or api_key or os.environ.get("ANTHROPIC_API_KEY"):
-            key = api_key or os.environ.get("ANTHROPIC_API_KEY")
-            if key:
-                claude_client = ClaudeClient(api_key=key)
+        llm_client = None
+        if use_llm or api_key or model or base_url:
+            candidate = LLMClient(api_key=api_key, model=model, base_url=base_url)
+            if candidate.is_available:
+                llm_client = candidate
+                click.echo(f"LLM Engine:  {candidate.model} ({candidate.base_url})")
+            else:
+                click.echo(
+                    "Warning: --use-llm requested, but no API key found in --api-key, "
+                    "NVIDIA_API_KEY, OPENAI_API_KEY, or .env. Falling back to deterministic engine.",
+                    err=True,
+                )
 
         orchestrator = AgentOrchestrator(
             conn=conn,
@@ -436,7 +472,7 @@ def ask_cmd(
             planner=planner,
             synthesizer=synthesizer,
             checkpoint_mgr=checkpoint_mgr,
-            claude_client=claude_client,
+            llm_client=llm_client,
         )
 
         plan = planner.create_plan("LIVE", query, team_id=team)
@@ -460,6 +496,14 @@ def ask_cmd(
                 click.echo(f"    Quote:   \"{c.quote}\"")
         else:
             click.echo("    (Honest abstention: no valid citations invented)")
+        if llm_client and llm_client.total_requests > 0:
+            usage = llm_client.get_usage_summary()
+            click.echo("\n" + "-" * 60)
+            click.echo(
+                f"LLM Telemetry: model={usage['model']} | "
+                f"in={usage['input_tokens']} tok | out={usage['output_tokens']} tok | "
+                f"latency={usage['last_latency_s']}s | cost=${usage['estimated_cost_usd']:.2f}"
+            )
         click.echo("")
     finally:
         conn.close()

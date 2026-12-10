@@ -15,7 +15,7 @@ from typing import Optional
 
 from meetingos.agent.brief_generator import TS3012BriefGenerator
 from meetingos.agent.checkpoint import CheckpointManager
-from meetingos.agent.claude_client import ClaudeClient
+from meetingos.agent.llm_client import LLMClient
 from meetingos.agent.orchestrator import AgentOrchestrator
 from meetingos.agent.planner import AgentPlanner
 from meetingos.agent.synthesizer import EvidenceSynthesizer
@@ -44,8 +44,10 @@ def generate_answers_and_brief(
     db_path: Path = DB_PATH,
     faiss_dir: Path = FAISS_DIR,
     use_mock_embedder: bool = False,
-    use_claude: bool = False,
+    use_llm: bool = False,
     api_key: Optional[str] = None,
+    model: Optional[str] = None,
+    base_url: Optional[str] = None,
 ) -> AnswersFile:
     """
     Run agent orchestration over all 25 questions and generate answers.json.
@@ -62,12 +64,14 @@ def generate_answers_and_brief(
     synthesizer = EvidenceSynthesizer(conn)
     checkpoint_mgr = CheckpointManager(conn)
 
-    claude_client = None
-    if use_claude or api_key or os.environ.get("ANTHROPIC_API_KEY"):
-        key = api_key or os.environ.get("ANTHROPIC_API_KEY")
-        if key:
-            claude_client = ClaudeClient(api_key=key)
-            logger.info("Claude client initialized for evidence synthesis.")
+    llm_client = None
+    if use_llm or api_key:
+        candidate = LLMClient(api_key=api_key, model=model, base_url=base_url)
+        if candidate.is_available:
+            llm_client = candidate
+            logger.info(f"OpenAI-compatible LLM client initialized ({candidate.model} @ {candidate.base_url}).")
+        else:
+            logger.warning("LLM synthesis requested, but no API key found in --api-key, NVIDIA_API_KEY, OPENAI_API_KEY, or .env.")
 
     orchestrator = AgentOrchestrator(
         conn=conn,
@@ -75,7 +79,7 @@ def generate_answers_and_brief(
         planner=planner,
         synthesizer=synthesizer,
         checkpoint_mgr=checkpoint_mgr,
-        claude_client=claude_client,
+        llm_client=llm_client,
     )
 
     with open(questions_file, "r", encoding="utf-8") as f:
